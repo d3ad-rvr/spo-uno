@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SPO Designer — конструктор C# и XAML</title>
+<style>
+:root{font:14px system-ui,sans-serif;color:#e7eef7;background:#182332;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0}button,input,select,textarea{font:inherit}button{cursor:pointer;border:1px solid #52637a;background:#26384f;color:#eff6ff;border-radius:5px;padding:7px 10px}button:hover{background:#354e69}button:disabled{opacity:.45;cursor:not-allowed}.primary{background:#1168c3;border-color:#3188e5}
+header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px;background:#101b2a;border-bottom:1px solid #35465c}header strong{font-size:18px;margin-right:8px}header small{color:#a6b8cd}
+main{display:grid;grid-template-columns:190px minmax(320px,1fr) 280px;min-height:500px}aside,section{padding:12px;min-width:0}aside{background:#202e40}h2{font-size:14px;margin:8px 0;color:#b8d3f0}h3{font-size:13px;margin:12px 0 5px}.palette{display:grid;grid-template-columns:1fr 1fr;gap:5px}.palette button{font-size:11px;padding:7px 3px;overflow-wrap:anywhere}.tree{display:grid;gap:4px;max-height:260px;overflow:auto}.tree button{text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.active{outline:2px solid #62b3ff}
+.workspace{background:#131f2e;overflow:auto}.toolbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px}.toolbar input{width:70px}
+#viewport{overflow:auto;padding:12px;background:#0d1724;min-height:350px;max-height:65vh;border:1px solid #43536a}
+#surface{position:relative;background:#fff;color:#202936;overflow:hidden;box-shadow:0 2px 12px #0007;touch-action:none;transform-origin:top left}
+#surface.stack{display:flex;flex-direction:column;gap:8px;padding:12px;align-items:flex-start}
+#surface.grid{display:grid;gap:0;padding:0;align-items:start}
+.item{position:absolute;display:flex;align-items:center;justify-content:flex-start;min-width:12px;min-height:12px;cursor:move;touch-action:none;overflow:visible}
+.stack .item,.grid .item{position:relative;cursor:pointer;max-width:100%}
+.item.selected{outline:2px dashed #1688ee;outline-offset:2px;z-index:1}.item .visual{width:100%;height:100%;pointer-events:none;display:flex;align-items:center;white-space:pre-wrap;overflow:hidden;overflow-wrap:anywhere}
+.visual.button{justify-content:center;border:1px solid #b2bfd0;background:#f0f3f7;border-radius:4px}.visual.field{border:1px solid #8796a8;background:#fff;padding:5px;border-radius:4px}.visual.label{background:transparent}.visual.check{gap:5px}.visual.box{border:1px solid #c4cfdb}.visual.image{border:1px dashed #8190a5;justify-content:center;color:#5c6e83}.visual.progress{align-items:center}.visual progress,.visual input,.visual select{width:100%;color-scheme:light}
+.handle{position:absolute;right:-5px;bottom:-5px;width:12px;height:12px;background:#1688ee;border:1px solid white;cursor:nwse-resize;z-index:3;touch-action:none}
+.properties{display:grid;gap:8px}.properties label{display:grid;grid-template-columns:100px minmax(0,1fr);align-items:center;gap:6px;color:#d2deec;font-size:12px}input,select,textarea{border:1px solid #4a6079;border-radius:4px;background:#111d2c;color:#edf4fc;padding:6px;min-width:0}input[type=checkbox]{width:auto;justify-self:start}textarea{width:100%;resize:vertical;line-height:1.45}textarea.code,pre{font:12px/1.5 ui-monospace,Consolas,monospace;tab-size:4;white-space:pre-wrap;overflow-wrap:anywhere}.code{min-height:140px}#handler{min-height:140px}#members{min-height:105px}
+details{margin:10px 0}summary{cursor:pointer;color:#b8d3f0}#status{padding:8px 12px;background:#101b2a;color:#c1d5eb;white-space:pre-wrap}#status.err{color:#ffb7b7}.bottom{display:grid;grid-template-columns:1fr 1fr;gap:12px;background:#202e40}.bottom textarea{height:230px}.bottom pre{background:#111d2c;min-height:100px;max-height:260px;overflow:auto;padding:8px}.note{color:#a7bed6;font-size:12px;line-height:1.5}.danger{border-color:#af6363}.hidden{display:none!important}
+@media(max-width:980px){main{grid-template-columns:155px minmax(280px,1fr) 230px}.properties label{grid-template-columns:75px minmax(0,1fr)}}@media(max-width:740px){main{display:flex;flex-direction:column}.palette{grid-template-columns:repeat(4,1fr)}.bottom{grid-template-columns:1fr}.tree{max-height:140px}}
+</style>
+</head>
+<body>
+<header>
+<strong>SPO Designer</strong><small>Конструктор форм • C# / XAML</small>
+<button id="new">Новая форма</button><button id="example">Пример</button><button id="undo">↶ Отменить</button><button id="redo">↷ Повторить</button>
+<button id="import">Импорт JSON</button><button id="export">Экспорт JSON</button>
+<button id="save" class="primary">Сохранить в проект</button><button id="run" class="primary">▶ Сохранить и запустить</button><button id="stop">■ Остановить</button>
+<input type="file" id="file" accept=".json" hidden>
+</header>
+<div id="status" role="status">Загрузка конструктора…</div>
+<main>
+<aside>
+<h2>Компоненты</h2><div id="palette" class="palette"></div>
+<p class="note">Нажмите или перетащите элемент на холст. В Canvas можно двигать и изменять размер мышью.</p>
+<h2>Структура формы</h2><div id="tree" class="tree"></div>
+<div class="toolbar" style="margin-top:8px"><button id="up" title="Выше">↑</button><button id="down" title="Ниже">↓</button><button id="duplicate">Копия</button><button id="del" class="danger">Удалить</button></div>
+</aside>
+<section class="workspace">
+<h2>Макет формы (приближённый предпросмотр)</h2>
+<div class="toolbar"><label>Разметка <select id="layout"><option>Canvas</option><option>StackPanel</option><option>Grid</option></select></label><label>Ш <input id="formWidth" type="number" min="200" max="1600"></label><label>В <input id="formHeight" type="number" min="160" max="1200"></label><label id="gridOpts">Сетка <input id="cols" type="number" min="1" max="12"> × <input id="rows" type="number" min="1" max="12"></label></div>
+<div id="viewport"><div id="surface"></div></div>
+<p class="note">Макет HTML показывает расположение и свойства. Настоящее приложение Uno открывается через порт 5000. Для проверки поведения используйте запуск, не макет.</p>
+</section>
+<aside>
+<h2>Свойства элемента</h2><div id="props" class="properties"></div>
+<details open><summary>Обработчик события C#</summary>
+<div class="properties"><label>Событие <select id="event"></select></label><label>Метод <input id="method" placeholder="OnButtonClick"></label></div>
+<textarea id="handler" class="code" spellcheck="false" placeholder="// Тело метода C#"></textarea>
+<p class="note" id="signature"></p></details>
+<details><summary>Поля и методы класса C#</summary><textarea id="members" class="code" spellcheck="false" placeholder="// Поля, таймеры, дополнительные методы"></textarea></details>
+<details><summary>Код конструктора после InitializeComponent()</summary><textarea id="init" class="code" spellcheck="false" placeholder="// Подписки, начальные значения"></textarea></details>
+</aside>
+</main>
+<section class="bottom">
+<div><h2>Сгенерированный MainPage.xaml</h2><div class="toolbar"><button id="copyX">Копировать</button><button id="dlX">Скачать XAML</button></div><textarea id="xaml" class="code" readonly spellcheck="false"></textarea></div>
+<div><h2>Сгенерированный MainPage.xaml.cs</h2><div class="toolbar"><button id="copyC">Копировать</button><button id="dlC">Скачать C#</button></div><textarea id="cs" class="code" readonly spellcheck="false"></textarea></div>
+<div style="grid-column:1/-1"><h2>Журнал компиляции и запуска</h2><div class="toolbar"><button id="refresh">Обновить журнал</button><button id="restore">Восстановить резервную копию</button></div><p class="note">После запуска откройте вкладку Ports в Codespaces → 5000 → Open in Browser. Порт 8000 — конструктор. Оба порта оставляйте приватными. Сохранение заменяет MainPage.xaml и MainPage.xaml.cs с резервной копией, а остальные файлы не меняются.</p><pre id="log">Приложение ещё не запущено.</pre></div>
+</section>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const controls={
+ Button:{text:"Кнопка",w:140,h:38,events:{Click:"RoutedEventArgs"}},
+ TextBlock:{text:"Надпись",w:180,h:30,events:{}},
+ TextBox:{text:"",w:220,h:42,events:{TextChanged:"TextChangedEventArgs"}},
+ PasswordBox:{text:"",w:220,h:42,events:{PasswordChanged:"RoutedEventArgs"}},
+ CheckBox:{text:"Флажок",w:180,h:36,events:{Checked:"RoutedEventArgs",Unchecked:"RoutedEventArgs"}},
+ RadioButton:{text:"Вариант",w:180,h:36,events:{Checked:"RoutedEventArgs",Unchecked:"RoutedEventArgs"}},
+ ToggleSwitch:{text:"Переключатель",w:200,h:40,events:{Toggled:"RoutedEventArgs"}},
+ ComboBox:{text:"Первый;Второй;Третий",w:220,h:42,events:{SelectionChanged:"SelectionChangedEventArgs"}},
+ ListBox:{text:"Первый;Второй;Третий",w:220,h:100,events:{SelectionChanged:"SelectionChangedEventArgs"}},
+ Slider:{text:"",w:200,h:40,events:{ValueChanged:"RangeBaseValueChangedEventArgs"}},
+ ProgressBar:{text:"",w:200,h:24,events:{}},
+ ProgressRing:{text:"",w:44,h:44,events:{}},
+ Rectangle:{text:"",w:120,h:75,events:{}},
+ Ellipse:{text:"",w:90,h:90,events:{}},
+ Border:{text:"",w:160,h:100,events:{}},
+ Image:{text:"",w:140,h:100,events:{}},
+ HyperlinkButton:{text:"Ссылка",w:140,h:36,events:{Click:"RoutedEventArgs"}},
+};
+const names=Object.keys(controls);
+const keyword=new Set("abstract as base bool break byte case catch char checked class const continue decimal default delegate do double else enum event explicit extern false finally fixed float for foreach goto if implicit in int interface internal is lock long namespace new null object operator out override params private protected public readonly ref return sbyte sealed short sizeof stackalloc static string struct switch this throw true try typeof uint ulong unchecked unsafe ushort using virtual void volatile while record var dynamic async await partial required file scoped nameof".split(" "));
+const validId=s=>/^[A-Za-z_][A-Za-z0-9_]*$/.test(s)&&!keyword.has(s)&&s!=="MainPage"&&s!=="InitializeComponent";
+const num=(v,lo,hi,d)=>Number.isFinite(Number(v))?Math.max(lo,Math.min(hi,Number(v))):d;
+const str=(v,d="")=>typeof v==="string"?v.slice(0,50000):d;
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/\r/g,"&#13;").replace(/\n/g,"&#10;");
+const color=(v,d)=>/^#[0-9a-f]{6}$/i.test(v||"")?v:d;
+let model, selected=null, undo=[], redo=[], token="", lastBackup="", lastSaved=null, initialized=false, busy=false, gesture=null;
+function empty(){return {version:1,layout:"Canvas",width:650,height:420,cols:2,rows:3,items:[],members:"",init:""}}
+function item(type,name,x,y){
+ const c=controls[type];return {id:Math.random().toString(36).slice(2)+Date.now(),type,name,x,y,w:c.w,h:c.h,row:0,col:0,text:c.text,header:type==="TextBox"?"Введите текст":type==="PasswordBox"?"Пароль":"",font:16,fg:"#202936",bg:"#e8edf4",fill:"#3289d8",enabled:true,visible:true,min:0,max:100,value:35,active:true,event:Object.keys(c.events)[0]||"",method:"",code:"",margin:4};
+}
+function example(){
+ const m=empty();m.layout="StackPanel";
+ const a=item("TextBlock","TitleText",0,0);a.text="Первая форма на C#";a.w=330;a.font=24;a.h=40;
+ const b=item("TextBox","NameInput",0,0);b.header="Ваше имя";b.w=300;b.h=64;b.event="";
+ const c=item("Button","GreetButton",0,0);c.text="Поприветствовать";c.method="OnGreetClick";c.code='var name = NameInput.Text.Trim();\nResultText.Text = name.Length == 0 ? "Введите имя." : $"Привет, {name}!";';
+ const d=item("Button","ClearButton",0,0);d.text="Очистить";d.method="OnClearClick";d.code='NameInput.Text = "";\nResultText.Text = "";';
+ const e=item("TextBlock","ResultText",0,0);e.text="";e.w=400;e.h=40;
+ m.items=[a,b,c,d,e];return m;
+}
+function normalize(raw){
+ if(!raw||typeof raw!=="object"||!Array.isArray(raw.items)||raw.items.length>150)throw Error("Неподдерживаемый JSON конструктора.");
+ const m=empty();m.layout=["Canvas","StackPanel","Grid"].includes(raw.layout)?raw.layout:"Canvas";m.width=num(raw.width,200,1600,650);m.height=num(raw.height,160,1200,420);m.cols=Math.round(num(raw.cols,1,12,2));m.rows=Math.round(num(raw.rows,1,12,3));m.members=str(raw.members);m.init=str(raw.init);
+ const used=new Set();
+ for(const [i,r] of raw.items.entries()){
+  if(!r||!Object.hasOwn(controls,r.type))throw Error("Неизвестный компонент "+i);
+  const n=item(r.type,str(r.name),0,0);n.id="import_"+i+"_"+Date.now();
+  if(!validId(n.name)||used.has(n.name))throw Error("Недопустимое или повторяющееся имя: "+n.name);
+  used.add(n.name);
+  for(const k of ["text","header","method","code"])n[k]=str(r[k],n[k]);
+  for(const [k,lo,hi] of [["x",0,1600],["y",0,1200],["w",12,1600],["h",12,1200],["font",8,72],["margin",0,60],["min",-100000,100000],["max",-100000,100000],["value",-100000,100000]])n[k]=num(r[k],lo,hi,n[k]);
+  n.row=Math.round(num(r.row,0,m.rows-1,0));n.col=Math.round(num(r.col,0,m.cols-1,0));
+  n.fg=color(r.fg,n.fg);n.bg=color(r.bg,n.bg);n.fill=color(r.fill,n.fill);n.enabled=r.enabled!==false;n.visible=r.visible!==false;n.active=r.active!==false;
+  n.event=Object.hasOwn(controls[r.type].events,r.event)?r.event:"";if(!n.event){n.method="";n.code="";}
+  m.items.push(n);
+ }return m;
+}
+function status(s,err=false){$("status").textContent=s;$("status").classList.toggle("err",err)}
+function clone(x){return JSON.parse(JSON.stringify(x))}
+function push(){if(!model)return;undo.push(clone(model));if(undo.length>60)undo.shift();redo=[]}
+function change(fn,full=true){push();fn();if(full)render();else generate();}
+function current(){return model.items.find(a=>a.id===selected)}
+function unique(type){let i=1;while(model.items.some(a=>a.name===type+i))i++;return type+i}
+function add(type,x=24,y=24){if(!Object.hasOwn(controls,type))return;change(()=>{let a=item(type,unique(type),Math.max(0,Math.round(x)),Math.max(0,Math.round(y)));a.row=Math.min(model.rows-1,model.items.length%model.rows);a.col=Math.min(model.cols-1,Math.floor(model.items.length/model.rows)%model.cols);if(a.event)a.method="On"+a.name+a.event;model.items.push(a);selected=a.id})}
+function select(id){selected=id;render()}
+function make(tag,text,cls){const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el}
+function visual(a){
+ let v=make("div",undefined,"visual");v.style.fontSize=a.font+"px";v.style.color=a.fg;
+ if(!a.enabled)v.style.opacity=".55";if(!a.visible)v.style.opacity=".25";
+ switch(a.type){
+ case "Button":case "HyperlinkButton":v.classList.add("button");v.textContent=a.text;v.style.background=a.bg;break;
+ case "TextBlock":v.classList.add("label");v.textContent=a.text||" ";break;
+ case "TextBox":case "PasswordBox":v.classList.add("field");v.textContent=(a.header?a.header+": ":"")+(a.type==="PasswordBox"?"••••":a.text||"…");break;
+ case "CheckBox":case "RadioButton":case "ToggleSwitch":v.classList.add("check");v.textContent=(a.type==="RadioButton"?"◯ ":a.type==="ToggleSwitch"?"◉ ":"☐ ")+a.text;break;
+ case "ComboBox":v.classList.add("field");v.textContent=(a.text.split(";")[0]||"Выберите")+" ▾";break;
+ case "ListBox":v.classList.add("field");v.textContent=a.text.split(";").join("\n");v.style.alignItems="flex-start";break;
+ case "Slider":{let i=make("input");i.type="range";i.min=a.min;i.max=Math.max(a.min,a.max);i.value=a.value;v.append(i);break}
+ case "ProgressBar":{let p=make("progress");p.max=Math.max(1,a.max-a.min);p.value=Math.max(0,a.value-a.min);v.append(p);break}
+ case "ProgressRing":v.textContent=a.active?"◌":"○";v.style.justifyContent="center";v.style.fontSize="32px";break;
+ case "Rectangle":case "Ellipse":v.style.background=a.fill;if(a.type==="Ellipse")v.style.borderRadius="50%";break;
+ case "Border":v.classList.add("box");v.style.background=a.bg;break;
+ case "Image":v.classList.add("image");v.textContent=a.text?"Изображение: "+a.text:"Image";break;
+ }return v;
+}
+function renderSurface(){
+ const s=$("surface");s.replaceChildren();s.className=model.layout==="StackPanel"?"stack":model.layout==="Grid"?"grid":"";
+ s.style.width=model.width+"px";s.style.height=model.height+"px";s.style.gridTemplateColumns="repeat("+model.cols+", minmax(0, 1fr))";s.style.gridTemplateRows="repeat("+model.rows+", minmax(0, 1fr))";
+ for(const a of model.items){
+  const e=make("div",undefined,"item"+(selected===a.id?" selected":""));e.dataset.id=a.id;e.title=a.name+" ("+a.type+")";e.style.width=a.w+"px";e.style.height=a.h+"px";
+  if(model.layout==="Canvas"){e.style.left=a.x+"px";e.style.top=a.y+"px"}else{e.style.margin=a.margin+"px";if(model.layout==="Grid"){e.style.gridColumn=String(Math.min(a.col,model.cols-1)+1);e.style.gridRow=String(Math.min(a.row,model.rows-1)+1)}}
+  e.append(visual(a));if(selected===a.id){const h=make("span",undefined,"handle");h.dataset.resize="yes";e.append(h)}
+  e.addEventListener("pointerdown",ev=>{if(ev.button!==0)return;ev.stopPropagation();const resize=ev.target.dataset.resize==="yes";selected=a.id;if(model.layout!=="Canvas"&&!resize){render();return}push();gesture={id:a.id,resize,x:ev.clientX,y:ev.clientY,ax:a.x,ay:a.y,w:a.w,h:a.h,moved:false};render();ev.preventDefault()});
+  s.append(e);
+ }
+}
+window.addEventListener("pointermove",ev=>{if(!gesture)return;const a=current();if(!a)return;const dx=ev.clientX-gesture.x,dy=ev.clientY-gesture.y;if(Math.abs(dx)+Math.abs(dy)>2)gesture.moved=true;
+ if(gesture.resize){a.w=Math.round(num(gesture.w+dx,12,model.width,12));a.h=Math.round(num(gesture.h+dy,12,model.height,12))}else{a.x=Math.round(num(gesture.ax+dx,0,Math.max(0,model.width-a.w),0));a.y=Math.round(num(gesture.ay+dy,0,Math.max(0,model.height-a.h),0))}
+ renderSurface();});
+function endGesture(){if(gesture){if(!gesture.moved)undo.pop();gesture=null;render()}}
+window.addEventListener("pointerup",endGesture);window.addEventListener("pointercancel",endGesture);
+$("surface").addEventListener("pointerdown",()=>select(null));
+$("surface").addEventListener("dragover",e=>e.preventDefault());
+$("surface").addEventListener("drop",e=>{e.preventDefault();const t=e.dataTransfer.getData("text/plain"),r=$("surface").getBoundingClientRect();add(t,e.clientX-r.left,e.clientY-r.top)});
+function property(label,key,type="text",opts={}){
+ const a=current(),l=make("label",label);const input=make(type==="select"?"select":"input");input.id="prop_"+key;
+ if(type==="select"){for(const [v,t] of opts.values){const o=make("option",t);o.value=v;input.append(o)}}else input.type=type;
+ if(type==="checkbox")input.checked=!!a[key];else input.value=a[key];
+ if(type==="number"){input.min=opts.min;input.max=opts.max;input.step=opts.step||1;}
+ input.addEventListener("change",()=>{let v=type==="checkbox"?input.checked:type==="number"?num(input.value,opts.min,opts.max,a[key]):input.value;
+ if(key==="name"&&(!validId(v)||model.items.some(x=>x.id!==a.id&&x.name===v))){status("Имя должно быть уникальным идентификатором C# (латиница, цифры, _).",true);input.value=a.name;return}
+ change(()=>a[key]=v);});l.append(input);$("props").append(l);
+}
+function renderProps(){
+ const p=$("props");p.replaceChildren();const a=current();const e=$("event");e.replaceChildren();$("method").disabled=!a;$("handler").disabled=!a;e.disabled=!a;
+ if(!a){p.append(make("p","Выберите компонент.","note"));$("method").value="";$("handler").value="";$("signature").textContent="";return}
+ p.append(make("strong",a.type));property("Name","name");
+ if(["Button","TextBlock","TextBox","CheckBox","RadioButton","ToggleSwitch","ComboBox","ListBox","Image","HyperlinkButton"].includes(a.type))property(["ComboBox","ListBox"].includes(a.type)?"Элементы (;)":a.type==="Image"?"Source URI":"Текст","text");
+ if(["TextBox","PasswordBox"].includes(a.type))property("Header","header");
+ for(const [label,key,max] of [["Width","w",1600],["Height","h",1200]])property(label,key,"number",{min:12,max});
+ if(model.layout==="Canvas"){property("X","x","number",{min:0,max:model.width});property("Y","y","number",{min:0,max:model.height})}else{property("Margin","margin","number",{min:0,max:60});if(model.layout==="Grid"){property("Строка","row","number",{min:0,max:model.rows-1});property("Столбец","col","number",{min:0,max:model.cols-1})}}
+ if(!["Rectangle","Ellipse","Border","Image","ProgressBar","ProgressRing"].includes(a.type)){property("FontSize","font","number",{min:8,max:72});property("Foreground","fg","color")}
+ if(["Button","HyperlinkButton","Border","TextBox","PasswordBox"].includes(a.type))property("Background","bg","color");
+ if(["Rectangle","Ellipse"].includes(a.type))property("Fill","fill","color");
+ if(["Slider","ProgressBar"].includes(a.type)){property("Minimum","min","number",{min:-100000,max:100000});property("Maximum","max","number",{min:-100000,max:100000});property("Value","value","number",{min:-100000,max:100000})}
+ if(a.type==="ProgressRing")property("IsActive","active","checkbox");
+ if(!["Rectangle","Ellipse","Border","Image","TextBlock"].includes(a.type))property("IsEnabled","enabled","checkbox");
+ property("Visibility","visible","checkbox");
+ for(const v of ["",...Object.keys(controls[a.type].events)]){const o=make("option",v||"Нет");o.value=v;e.append(o)}e.value=a.event;$("method").value=a.method;$("handler").value=a.code;$("method").disabled=!a.event;$("handler").disabled=!a.event;$("signature").textContent=a.event?"private void "+(a.method||"…")+"(object sender, "+controls[a.type].events[a.event]+" e)":"Событие не выбрано.";
+}
+function render(){
+ $("layout").value=model.layout;$("formWidth").value=model.width;$("formHeight").value=model.height;$("cols").value=model.cols;$("rows").value=model.rows;$("gridOpts").classList.toggle("hidden",model.layout!=="Grid");
+ const t=$("tree");t.replaceChildren();for(const a of model.items){const b=make("button",a.name+" · "+a.type,selected===a.id?"active":"");b.onclick=()=>select(a.id);t.append(b)}
+ $("members").value=model.members;$("init").value=model.init;$("undo").disabled=!undo.length;$("redo").disabled=!redo.length;
+ renderSurface();renderProps();generate();
+}
+function validate(){
+ const ids=new Set(),methods=new Map();
+ for(const a of model.items){
+  if(!validId(a.name)||ids.has(a.name))throw Error("Некорректное или повторное имя "+a.name);
+  ids.add(a.name);
+  if(["Slider","ProgressBar"].includes(a.type)&&!(a.min<=a.value&&a.value<=a.max&&a.min<a.max))throw Error(a.name+": Minimum < Maximum и Value внутри диапазона.");
+  if(a.event){if(!validId(a.method))throw Error(a.name+": задайте корректное имя обработчика.");if(methods.has(a.method)&& (methods.get(a.method).sig!==controls[a.type].events[a.event]||methods.get(a.method).code!==a.code))throw Error("Обработчики с одинаковым именем должны иметь одинаковую сигнатуру и код: "+a.method);methods.set(a.method,{sig:controls[a.type].events[a.event],code:a.code});}
+ }
+ for(const name of methods.keys())if(ids.has(name))throw Error("Имя метода совпадает с именем элемента: "+name);
+ return methods;
+}
+function generate(){
+ try{
+ const methods=validate(),m=model;
+ let lines=['<Page x:Class="SPOUno.MainPage"','      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"','      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">'];
+ lines.push('    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">');
+ lines.push('        <'+m.layout+' Width="'+m.width+'" Height="'+m.height+'" HorizontalAlignment="Left" VerticalAlignment="Top"'+(m.layout==="StackPanel"?' Spacing="8" Padding="12"':'')+'>');
+ if(m.layout==="Grid"){lines.push("            <Grid.RowDefinitions>");for(let i=0;i<m.rows;i++)lines.push('                <RowDefinition Height="*" />');lines.push("            </Grid.RowDefinitions>","            <Grid.ColumnDefinitions>");for(let i=0;i<m.cols;i++)lines.push('                <ColumnDefinition Width="*" />');lines.push("            </Grid.ColumnDefinitions>")}
+ for(const a of m.items){
+  const attrs={ "x:Name":a.name, Width:a.w, Height:a.h, HorizontalAlignment:"Left",VerticalAlignment:"Top"};
+  if(m.layout==="Canvas"){attrs["Canvas.Left"]=a.x;attrs["Canvas.Top"]=a.y}else{attrs.Margin=a.margin;if(m.layout==="Grid"){attrs["Grid.Row"]=Math.min(a.row,m.rows-1);attrs["Grid.Column"]=Math.min(a.col,m.cols-1)}}
+  if(!a.visible)attrs.Visibility="Collapsed";
+  if(!["Rectangle","Ellipse","Border","Image","TextBlock"].includes(a.type)&&!a.enabled)attrs.IsEnabled="False";
+  if(["Button","HyperlinkButton","CheckBox","RadioButton"].includes(a.type))attrs.Content=a.text;
+  if(a.type==="TextBlock"){attrs.Text=a.text;attrs.TextWrapping="Wrap"}
+  if(a.type==="TextBox"){attrs.Text=a.text;attrs.Header=a.header}
+  if(a.type==="PasswordBox")attrs.Header=a.header;
+  if(a.type==="ToggleSwitch")attrs.Header=a.text;
+  if(!["Rectangle","Ellipse","Border","Image","ProgressBar","ProgressRing"].includes(a.type)){attrs.FontSize=a.font;attrs.Foreground=a.fg}
+  if(["Button","HyperlinkButton","Border","TextBox","PasswordBox"].includes(a.type))attrs.Background=a.bg;
+  if(["Rectangle","Ellipse"].includes(a.type))attrs.Fill=a.fill;
+  if(a.type==="Border"){attrs.BorderBrush="#8293A5";attrs.BorderThickness=1}
+  if(a.type==="Image"&&a.text)attrs.Source=a.text;
+  if(["Slider","ProgressBar"].includes(a.type)){attrs.Minimum=a.min;attrs.Maximum=a.max;attrs.Value=a.value}
+  if(a.type==="ProgressRing")attrs.IsActive=a.active?"True":"False";
+  if(a.event)attrs[a.event]=a.method;
+  let prefix="            <"+a.type+" "+Object.entries(attrs).map(([k,v])=>k+'="'+esc(v)+'"').join(" ");
+  if(["ComboBox","ListBox"].includes(a.type)){lines.push(prefix+">");for(const val of a.text.split(";").filter(s=>s.length))lines.push("                <"+a.type+"Item Content=\""+esc(val)+"\" />");lines.push("            </"+a.type+">")}else lines.push(prefix+" />");
+ }
+ lines.push("        </"+m.layout+">","    </ScrollViewer>","</Page>");
+ let cs=["using System;","using Microsoft.UI.Xaml;","using Microsoft.UI.Xaml.Controls;","using Microsoft.UI.Xaml.Controls.Primitives;","using Microsoft.UI.Xaml.Shapes;","","namespace SPOUno;","","public sealed partial class MainPage : Page","{"];
+ if(m.members.trim())cs.push(...m.members.split("\n").map(s=>"    "+s),"");
+ cs.push("    public MainPage()","    {","        InitializeComponent();");
+ if(m.init.trim())cs.push(...m.init.split("\n").map(s=>"        "+s));cs.push("    }");
+ for(const [name,ev] of methods){cs.push("","    private void "+name+"(object sender, "+ev.sig+" e)","    {",...ev.code.split("\n").map(s=>"        "+s),"    }")}
+ cs.push("}");$("xaml").value=lines.join("\n")+"\n";$("cs").value=cs.join("\n")+"\n";return {xaml:$("xaml").value,cs:$("cs").value,model:clone(model)};
+ }catch(e){$("xaml").value="";$("cs").value="";status(e.message,true);return null;}
+}
+function setModel(m){model=m;selected=null;undo=[];redo=[];render()}
+function download(name,text,type="text/plain"){const u=URL.createObjectURL(new Blob([text],{type}));const a=make("a");a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)}
+async function copy(id){try{await navigator.clipboard.writeText($(id).value);status("Код скопирован.")}catch{ $(id).focus();$(id).select();status("Нажмите Ctrl+C для копирования.")}}
+async function api(path,data){const opts=data===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json","X-Designer-Token":token},body:JSON.stringify(data)};const r=await fetch("/api/"+path,opts);const out=await r.json();if(!r.ok)throw Error(out.error||"HTTP "+r.status);return out}
+async function save(run){
+ if(busy)return;const payload=generate();if(!payload)return;busy=true;$("save").disabled=$("run").disabled=true;
+ try{const live=await api("load");if(!lastSaved||live.xaml!==lastSaved.xaml||live.cs!==lastSaved.cs){if(!confirm("Конструктор заменит MainPage.xaml и MainPage.xaml.cs. Текущие файлы будут сохранены в резервной копии. Продолжить?"))return}
+ const r=await api("save",payload);lastBackup=r.backup;lastSaved={xaml:payload.xaml,cs:payload.cs};localStorage.setItem("spo-backup",lastBackup);status("Файлы сохранены. Резервная копия: "+lastBackup);
+ if(run){await api("run",{});status("Сборка запущена. Смотрите журнал и откройте порт 5000 после успешного запуска.");poll()}
+ }catch(e){status("Ошибка: "+e.message,true)}finally{busy=false;$("save").disabled=$("run").disabled=false}
+}
+async function poll(){try{const s=await api("status");$("log").textContent=s.log||(s.running?"Подготовка…":"Приложение остановлено.");if(s.running){$("log").scrollTop=$("log").scrollHeight}else if(s.exitCode!==null&&s.exitCode!==0){status("Сборка/запуск завершились с кодом "+s.exitCode+". Проверьте журнал.",true)}}catch{}}
+for(const t of names){let b=make("button",t);b.draggable=true;b.onclick=()=>add(t);b.addEventListener("dragstart",e=>e.dataTransfer.setData("text/plain",t));$("palette").append(b)}
+$("new").onclick=()=>{if(confirm("Очистить макет? Сохранённые файлы не изменятся до нажатия «Сохранить»."))change(()=>{model=empty();selected=null})};
+$("example").onclick=()=>{if(confirm("Загрузить учебный пример вместо текущего макета?"))change(()=>{model=example();selected=null})};
+$("undo").onclick=()=>{if(undo.length){redo.push(clone(model));model=undo.pop();selected=null;render()}};
+$("redo").onclick=()=>{if(redo.length){undo.push(clone(model));model=redo.pop();selected=null;render()}};
+$("del").onclick=()=>{if(current())change(()=>{model.items=model.items.filter(a=>a.id!==selected);selected=null})};
+$("duplicate").onclick=()=>{const a=current();if(a)change(()=>{const b=clone(a);b.id=Math.random().toString(36).slice(2)+Date.now();b.name=unique(a.type);b.x+=12;b.y+=12;if(b.event){b.method="On"+b.name+b.event;b.code=""}model.items.push(b);selected=b.id})};
+function move(d){let i=model.items.findIndex(x=>x.id===selected);if(i>=0&&i+d>=0&&i+d<model.items.length)change(()=>{[model.items[i],model.items[i+d]]=[model.items[i+d],model.items[i]]})}
+$("up").onclick=()=>move(-1);$("down").onclick=()=>move(1);
+for(const [id,key,lo,hi] of [["formWidth","width",200,1600],["formHeight","height",160,1200],["cols","cols",1,12],["rows","rows",1,12]])$(id).onchange=()=>change(()=>{model[key]=Math.round(num($(id).value,lo,hi,model[key]));if(key==="rows"||key==="cols")for(const a of model.items){a.row=Math.min(a.row,model.rows-1);a.col=Math.min(a.col,model.cols-1)}});
+$("layout").onchange=()=>change(()=>model.layout=$("layout").value);
+$("event").onchange=()=>{const a=current();if(a)change(()=>{a.event=$("event").value;a.method=a.event?"On"+a.name+a.event:"";a.code=""})};
+$("method").onchange=()=>{const a=current();if(a)change(()=>a.method=$("method").value)};
+for(const [id,key] of [["handler","code"],["members","members"],["init","init"]]){$(id).addEventListener("focus",()=>push());$(id).addEventListener("input",()=>{const a=id==="handler"?current():model;if(a){a[key]=$(id).value;generate()}});$(id).addEventListener("blur",()=>{$("undo").disabled=!undo.length})}
+$("export").onclick=()=>download("spo-form.json",JSON.stringify(model,null,2),"application/json");
+$("import").onclick=()=>$("file").click();$("file").onchange=async()=>{try{const f=$("file").files[0];if(f){if(f.size>1500000)throw Error("Файл слишком большой.");const m=normalize(JSON.parse(await f.text()));change(()=>{model=m;selected=null});status("Макет импортирован.")}}catch(e){status(e.message,true)}finally{$("file").value=""}};
+$("copyX").onclick=()=>copy("xaml");$("copyC").onclick=()=>copy("cs");$("dlX").onclick=()=>download("MainPage.xaml",$("xaml").value,"application/xml");$("dlC").onclick=()=>download("MainPage.xaml.cs",$("cs").value);
+$("save").onclick=()=>save(false);$("run").onclick=()=>save(true);$("stop").onclick=async()=>{try{await api("stop",{});status("Приложение остановлено.");poll()}catch(e){status(e.message,true)}};
+$("refresh").onclick=poll;$("restore").onclick=async()=>{const b=prompt("Введите номер резервной копии:",lastBackup||localStorage.getItem("spo-backup")||"");if(!b||!confirm("Восстановить файлы из копии? Текущие также будут сохранены."))return;try{await api("stop",{});await api("restore",{backup:b});await load();status("Резервная копия восстановлена.")}catch(e){status(e.message,true)}};
+window.addEventListener("keydown",e=>{if(["INPUT","TEXTAREA","SELECT"].includes(document.activeElement.tagName))return;if(e.key==="Delete"){$("del").click();e.preventDefault()}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"){(e.shiftKey?$("redo"):$("undo")).click();e.preventDefault()}});
+async function load(){const r=await api("load");lastSaved=r.model?{xaml:r.xaml,cs:r.cs}:null;setModel(r.model?normalize(r.model):example());if(r.model){const payload=generate();if(!payload||payload.xaml!==r.xaml||payload.cs!==r.cs)lastSaved=null;}else status("Загружен учебный макет. Существующий XAML не импортируется автоматически; при сохранении будет создана резервная копия.");}
+(async()=>{try{token=(await api("token")).token;await load();if(lastSaved)status("Сохранённый макет загружен.");initialized=true;poll();setInterval(poll,3000)}catch(e){setModel(example());status("Сервер недоступен: "+e.message+". Экспорт кода возможен, автоматическое сохранение и запуск — нет.",true);$("save").disabled=$("run").disabled=true}})();
+</script>
+</body></html>

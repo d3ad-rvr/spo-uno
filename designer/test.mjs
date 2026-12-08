@@ -1,0 +1,50 @@
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+const browser = await chromium.launch({headless:true});
+const page = await browser.newPage({viewport:{width:1440,height:1000}});
+const errors=[];
+page.on("pageerror", e=>errors.push(e.message));
+page.on("dialog", d=>d.accept());
+try {
+  await page.goto("http://127.0.0.1:8000/");
+  await page.waitForFunction(()=>document.querySelector("#xaml").value.includes("NameInput"));
+  assert.match(await page.locator("#cs").inputValue(), /OnGreetClick/);
+  await page.locator("#new").click();
+  await page.locator("#palette").getByRole("button",{name:"Button",exact:true}).click();
+  await page.locator("#prop_text").fill("Проверка");
+  await page.locator("#prop_text").press("Tab");
+  await page.locator("#handler").fill('Button1.Content = "Готово";');
+  await page.locator("#handler").press("Tab");
+  assert.match(await page.locator("#xaml").inputValue(), /Content="Проверка"/);
+  assert.match(await page.locator("#cs").inputValue(), /Button1.Content = "Готово"/);
+  await page.locator("#duplicate").click();
+  assert.match(await page.locator("#xaml").inputValue(), /x:Name="Button2"/);
+  await page.locator("#undo").click();
+  assert.doesNotMatch(await page.locator("#xaml").inputValue(), /x:Name="Button2"/);
+  await page.locator("#redo").click();
+  assert.match(await page.locator("#xaml").inputValue(), /x:Name="Button2"/);
+  for(const type of ["TextBlock","TextBox","PasswordBox","CheckBox","RadioButton","ToggleSwitch","ComboBox","ListBox","Slider","ProgressBar","ProgressRing","Rectangle","Ellipse","Border","Image","HyperlinkButton"]){
+    await page.locator("#palette").getByRole("button",{name:type,exact:true}).click();
+  }
+  await page.locator("#layout").selectOption("Grid");
+  assert.match(await page.locator("#xaml").inputValue(), /Grid.RowDefinitions/);
+  assert.match(await page.locator("#xaml").inputValue(), /ComboBoxItem/);
+  await page.locator("#layout").selectOption("Canvas");
+  assert.match(await page.locator("#xaml").inputValue(), /Canvas.Left/);
+  const first=page.locator("#tree button").first();
+  await first.click();
+  await page.locator("#prop_x").fill("96");
+  await page.locator("#prop_x").press("Tab");
+  assert.match(await page.locator("#xaml").inputValue(), /Canvas.Left="96"/);
+  await page.locator("#save").click();
+  await page.waitForFunction(()=>document.querySelector("#status").textContent.includes("Файлы сохранены"));
+  const data=await page.evaluate(async()=>await(await fetch("/api/load")).json());
+  assert.match(data.xaml,/Content="Проверка"/);
+  assert.match(data.cs,/Button1.Content = "Готово"/);
+  assert.equal(data.model.items.length,18);
+  await page.reload();
+  await page.waitForFunction(()=>document.querySelector("#status").textContent.includes("Сохранённый макет загружен"));
+  assert.match(await page.locator("#xaml").inputValue(), /x:Name="Button2"/);
+  assert.deepEqual(errors,[]);
+  console.log("Designer browser test passed: 18 elements, properties, event code, undo/redo, layouts, save, reload.");
+} finally { await browser.close(); }

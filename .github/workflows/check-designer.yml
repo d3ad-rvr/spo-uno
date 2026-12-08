@@ -1,0 +1,51 @@
+name: Check SPO Designer
+on:
+  push:
+    paths:
+      - 'designer/**'
+      - '.devcontainer/**'
+      - '.github/workflows/check-designer.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  designer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install browser test tools
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install --with-deps chromium
+      - name: Check actual browser editor and save generated project
+        run: |
+          python3 -m py_compile designer/server.py
+          python3 designer/server.py > /tmp/designer.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true; cat /tmp/designer.log' EXIT
+          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8000/api/token
+          node designer/test.mjs
+      - name: Compile generated XAML and C# in student container
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/src" -w /src mcr.microsoft.com/devcontainers/dotnet:10.0-noble bash -c '
+            set -e
+            apt-get update
+            apt-get install -y python3 libpython3-stdlib
+            dotnet workload install wasm-tools
+            dotnet restore SPOUno/SPOUno.csproj
+            dotnet build SPOUno/SPOUno.csproj -f net10.0-browserwasm --no-restore
+            dotnet run --project SPOUno/SPOUno.csproj -f net10.0-browserwasm --no-build -- --urls http://0.0.0.0:5000 > /tmp/uno.log 2>&1 &
+            app=$!
+            for i in $(seq 1 60); do
+              if curl -fsS http://localhost:5000/ -o /tmp/uno.html; then
+                echo "Generated app returned HTTP successfully"
+                kill "$app" || true
+                exit 0
+              fi
+              if ! kill -0 "$app" 2>/dev/null; then cat /tmp/uno.log; exit 1; fi
+              sleep 2
+            done
+            cat /tmp/uno.log
+            exit 1
+          '
